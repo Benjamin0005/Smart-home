@@ -65,6 +65,40 @@ Después en Safari: **Compartir → Añadir a pantalla de inicio**. Listo, queda
 > Si prefieres servir la app desde otro sitio, agrega su dirección a `http: cors_allowed_origins`
 > en `configuration.yaml` de Home Assistant.
 
+### Despliegue en el homelab (Docker + casa.local)
+
+`deploy/homelab/` tiene la configuración que corre hoy en el homelab (Ubuntu):
+
+| Archivo | Para qué |
+|---|---|
+| `docker-compose.yml` | Home Assistant en Docker, con la red del host para descubrir el aire Gree y Tuya en la LAN |
+| `mdns/casa-mdns.sh` | Publica `casa.local` con la IP actual del homelab (`avahi-publish`) |
+| `mdns/casa-mdns.service` | Servicio systemd que mantiene ese nombre publicado (como `nobody`; con `DynamicUser` falla por D-Bus) |
+
+Instalación desde cero (en el homelab, con esta carpeta copiada en `~/homeassistant`):
+
+```bash
+sudo apt-get install -y docker.io docker-compose-v2 avahi-daemon avahi-utils
+sudo usermod -aG docker $USER
+cd ~/homeassistant && sudo docker compose up -d
+
+sudo install -m 755 mdns/casa-mdns.sh /usr/local/bin/casa-mdns.sh
+sudo install -m 644 mdns/casa-mdns.service /etc/systemd/system/casa-mdns.service
+sudo systemctl daemon-reload && sudo systemctl enable --now avahi-daemon casa-mdns
+```
+
+Publicar una versión nueva de la app:
+
+```bash
+npm run build
+scp -r dist/. pelaoql@casa.local:homeassistant/config/www/casa/
+```
+
+La app queda en `http://casa.local:8123/local/casa/index.html` (solo dentro del Wi‑Fi de casa).
+
+> Si Gree Climate no encuentra el aire en la primera búsqueda, reinicia Home Assistant
+> (`docker restart homeassistant`) para que vuelva a buscar.
+
 ### Fuera de casa
 Por defecto solo funciona en tu Wi‑Fi. Para usarla desde la calle: Home Assistant Cloud (Nabu Casa),
 Tailscale o un túnel de Cloudflare. Usa siempre HTTPS si la expones a internet.

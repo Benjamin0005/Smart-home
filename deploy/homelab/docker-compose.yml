@@ -1,0 +1,11 @@
+# Home Assistant (Container). Red del host para descubrir el aire Gree y los equipos Tuya en la LAN.
+services:
+  homeassistant:
+    container_name: homeassistant
+    image: ghcr.io/home-assistant/home-assistant:stable
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./config:/config
+      - /etc/localtime:/etc/localtime:ro
+      - /run/dbus:/run/dbus:ro
