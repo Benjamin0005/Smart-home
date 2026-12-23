@@ -14,7 +14,39 @@
     <title>Casa</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Diagnóstico de arranque: si algo falla antes de que cargue la app, se muestra el error en pantalla. -->
+    <script>
+      (function () {
+        function show(msg) {
+          var d = document.getElementById("boot-error");
+          if (!d) {
+            d = document.createElement("pre");
+            d.id = "boot-error";
+            d.style.cssText =
+              "position:fixed;left:10px;right:10px;bottom:10px;z-index:99;white-space:pre-wrap;font:12px ui-monospace,Menlo,monospace;background:#fff1f0;color:#b3261e;padding:12px;border-radius:12px;margin:0";
+            document.body.appendChild(d);
+          }
+          d.textContent += msg + "\n";
+        }
+        window.addEventListener(
+          "error",
+          function (e) {
+            var t = e.target;
+            if (t && t !== window && (t.src || t.href)) show("No se pudo cargar: " + (t.src || t.href));
+            else show("Error: " + (e.message || e.type) + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : ""));
+          },
+          true,
+        );
+        window.addEventListener("unhandledrejection", function (e) {
+          show("Error: " + ((e.reason && e.reason.message) || e.reason));
+        });
+      })();
+    </script>
+    <div id="root">
+      <p style="margin-top: 42vh; text-align: center; font: 17px -apple-system, system-ui, sans-serif; color: #8e8e93">
+        Cargando Casa…
+      </p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
