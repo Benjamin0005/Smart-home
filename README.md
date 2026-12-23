@@ -1,14 +1,22 @@
 # Casa — una sola app para todos tus dispositivos
 
-App web (PWA) para el iPhone que reúne en una sola pantalla:
+App web (PWA) para el iPhone que reúne en una sola pantalla los aparatos de la casa, sin importar la marca
+ni la app con que vinieron.
 
-| Dispositivo | App original | Cómo llega aquí |
+## Qué se puede conectar
+
+| Tipo | Qué puedes hacer desde Casa | Ejemplos de marcas / apps compatibles |
 |---|---|---|
-| Estacionamiento, Patio, Pieza benja | Smart Life (Tuya) | Integración **Tuya** de Home Assistant |
-| AC living | Ewpe Smart (Gree) | Integración **Gree Climate** de Home Assistant (local, sin nube) |
+| **Interruptores inteligentes** | Encender y apagar | Tuya / Smart Life, Sonoff, Shelly, TP-Link Kasa |
+| **Enchufes inteligentes** | Encender y apagar | Tuya / Smart Life, TP-Link Tapo y Kasa, Meross |
+| **Aires acondicionados** | Encender, temperatura, modo, velocidad, dirección y funciones (Turbo, Eco, Sueño, Luz, Salud…) | Gree / Ewpe Smart, Midea, Daikin, LG ThinQ, Tuya |
+| **Televisores** | Encender y apagar | Samsung, LG webOS, Android TV / Google TV, Sony Bravia, Roku |
 
-La app no habla con cada marca: habla con **Home Assistant**, que ya sabe hablar con todas.
-Agregar otro aparato en el futuro = agregarlo en Home Assistant; la app lo muestra sola.
+Cualquier aparato de estos tipos que Home Assistant reconozca aparece solo en la app, agrupado por habitación.
+La app no habla con cada marca: habla con **Home Assistant**, que tiene integraciones para miles de dispositivos
+([lista completa](https://www.home-assistant.io/integrations/)).
+
+Hoy la casa tiene conectados los enchufes **Estacionamiento**, **Patio** y **Pieza benja** (Tuya) y el **AC living** (Gree).
 
 ## Probarla ya (modo demo)
 

@@ -47,7 +47,14 @@ export const PlugIcon = (p: IconProps) => (
   </svg>
 );
 
-export const SnowIcon = (p: IconProps) => (
+export const TvIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="3" y="5" width="18" height="12" rx="2" />
+    <path d="M8 21h8M12 17v4" />
+  </svg>
+);
+
+export const SnowIcon =(p: IconProps) => (
   <svg {...base(p)}>
     <path d="M12 2v20M4.9 4.9l14.2 14.2M2 12h20M4.9 19.1L19.1 4.9" />
   </svg>

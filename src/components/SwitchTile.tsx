@@ -1,6 +1,6 @@
 import type { SwitchItem } from "../model";
-import { isOn, isUnavailable } from "../model";
-import { PlugIcon } from "./icons";
+import { domainOf, isOn, isUnavailable } from "../model";
+import { PlugIcon, TvIcon } from "./icons";
 
 interface Props {
   item: SwitchItem;
@@ -10,6 +10,7 @@ interface Props {
 export function SwitchTile({ item, onToggle }: Props) {
   const on = isOn(item.entity);
   const offline = isUnavailable(item.entity);
+  const Icon = domainOf(item.entity.entity_id) === "media_player" ? TvIcon : PlugIcon;
 
   return (
     <button
@@ -20,7 +21,7 @@ export function SwitchTile({ item, onToggle }: Props) {
       onClick={() => onToggle(item.entity.entity_id, !on)}
     >
       <span className="tile__icon">
-        <PlugIcon />
+        <Icon />
       </span>
       <span className="tile__name">{item.name}</span>
       <span className="tile__state">{offline ? "Sin conexión" : on ? "Encendido" : "Apagado"}</span>

@@ -30,9 +30,9 @@ export interface Room {
 }
 
 const NO_AREA = "_none";
-const CONTROLLABLE = new Set(["switch", "light", "fan", "input_boolean", "climate"]);
+const CONTROLLABLE = new Set(["switch", "light", "fan", "input_boolean", "media_player", "climate"]);
 
-const domainOf = (id: string) => id.slice(0, id.indexOf("."));
+export const domainOf = (id: string) => id.slice(0, id.indexOf("."));
 const friendlyName = (e: HassEntity) => String(e.attributes.friendly_name ?? e.entity_id);
 
 /** Agrupa las entidades de Home Assistant en habitaciones (Áreas) y aparatos. */
@@ -115,7 +115,15 @@ export function buildRooms(entities: HassEntities, registry: Registry): Room[] {
 }
 
 export function isOn(e: HassEntity): boolean {
-  return domainOf(e.entity_id) === "climate" ? e.state !== "off" && e.state !== "unavailable" : e.state === "on";
+  switch (domainOf(e.entity_id)) {
+    case "climate":
+      return e.state !== "off" && !isUnavailable(e);
+    case "media_player":
+      // Un televisor encendido puede estar "on", "playing", "paused", "idle"…
+      return e.state !== "off" && e.state !== "standby" && !isUnavailable(e);
+    default:
+      return e.state === "on";
+  }
 }
 
 export function isUnavailable(e: HassEntity): boolean {
