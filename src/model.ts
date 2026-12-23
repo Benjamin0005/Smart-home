@@ -70,6 +70,21 @@ export function buildRooms(entities: HassEntities, registry: Registry): Room[] {
     roomOf(e.entity_id).items.push(item);
   }
 
+  // Cuántos interruptores visibles tiene cada aparato: si es uno solo, se usa el nombre del aparato
+  // ("Patio" en vez de "Patio Socket").
+  const switchesPerDevice = new Map<string, number>();
+  for (const e of visible) {
+    const deviceId = entReg.get(e.entity_id)?.device_id;
+    if (deviceId && domainOf(e.entity_id) !== "climate") {
+      switchesPerDevice.set(deviceId, (switchesPerDevice.get(deviceId) ?? 0) + 1);
+    }
+  }
+  const switchName = (e: HassEntity, deviceId: string | null | undefined): string => {
+    const device = deviceId ? devReg.get(deviceId) : undefined;
+    const deviceName = device?.name_by_user || device?.name;
+    return deviceName && switchesPerDevice.get(deviceId!) === 1 ? deviceName : friendlyName(e);
+  };
+
   // 2) Interruptores, luces, ventiladores.
   for (const e of visible) {
     if (domainOf(e.entity_id) === "climate") continue;
@@ -83,7 +98,7 @@ export function buildRooms(entities: HassEntities, registry: Registry): Room[] {
     }
     // Ajustes internos (bloqueo infantil, indicador LED…) no van en el panel principal.
     if (reg?.entity_category) continue;
-    roomOf(e.entity_id).items.push({ kind: "switch", entity: e, name: friendlyName(e) });
+    roomOf(e.entity_id).items.push({ kind: "switch", entity: e, name: switchName(e, reg?.device_id) });
   }
 
   for (const room of rooms.values()) {
