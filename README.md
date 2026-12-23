@@ -1,0 +1,84 @@
+# Casa — una sola app para todos tus dispositivos
+
+App web (PWA) para el iPhone que reúne en una sola pantalla:
+
+| Dispositivo | App original | Cómo llega aquí |
+|---|---|---|
+| Estacionamiento, Patio, Pieza benja | Smart Life (Tuya) | Integración **Tuya** de Home Assistant |
+| AC living | Ewpe Smart (Gree) | Integración **Gree Climate** de Home Assistant (local, sin nube) |
+
+La app no habla con cada marca: habla con **Home Assistant**, que ya sabe hablar con todas.
+Agregar otro aparato en el futuro = agregarlo en Home Assistant; la app lo muestra sola.
+
+## Probarla ya (modo demo)
+
+```bash
+npm install
+npm run dev
+```
+
+Abre la URL que aparece (`http://<ip-de-tu-pc>:5173`) en el iPhone, conectado al mismo Wi‑Fi.
+Sin configurar nada arranca en **modo demo** con tus dispositivos simulados.
+
+## Conectar tus dispositivos reales
+
+### 1. Instalar Home Assistant
+Tiene que estar siempre encendido en tu red. Opciones:
+- **Raspberry Pi 4/5** o un mini PC con *Home Assistant OS* (lo más estable): https://www.home-assistant.io/installation/
+- **Tu PC con Windows** en una máquina virtual (VirtualBox) con Home Assistant OS.
+
+Luego entra a `http://homeassistant.local:8123` y crea tu usuario.
+
+### 2. Agregar los enchufes/interruptores Tuya
+*Ajustes → Dispositivos y servicios → Agregar integración → **Tuya***.
+Te pide el "código de usuario" (Smart Life → **Yo → ⚙️ → Cuenta y seguridad → Código de usuario**) y luego escanear un QR con la app Smart Life. No necesitas cuenta de desarrollador.
+
+### 3. Agregar el aire Gree (Ewpe Smart)
+*Agregar integración → **Gree Climate***. Lo descubre solo en la red local
+(el aire tiene que estar ya configurado en el Wi‑Fi con Ewpe Smart).
+- El interruptor **Salud** viene desactivado por defecto: actívalo en la página de la entidad si lo quieres ver.
+- Turbo y "Calef. 8°C" aparecen como *presets* (boost / away); la app ya los traduce.
+
+### 4. Ordenar por habitaciones
+*Ajustes → Áreas*: crea **Estacionamiento, Patio, Pieza Benja, Living** y asigna cada dispositivo.
+La app usa esas áreas como pestañas.
+
+### 5. Crear el token para la app
+Tu perfil (abajo a la izquierda) → **Seguridad** → *Tokens de acceso de larga duración* → **Crear token**. Cópialo.
+
+### 6. Publicar la app dentro de Home Assistant (recomendado)
+Así la app y Home Assistant comparten dirección y no hay problemas de CORS:
+
+```bash
+npm run build
+```
+Copia el contenido de `dist/` a la carpeta `config/www/casa/` de Home Assistant
+(con el complemento *Samba share* o *File editor*). Luego en el iPhone abre:
+
+```
+http://homeassistant.local:8123/local/casa/index.html
+```
+
+Toca ⚙️ en la app, pega el token, **Guardar y conectar**.
+Después en Safari: **Compartir → Añadir a pantalla de inicio**. Listo, queda como una app más.
+
+> Si prefieres servir la app desde otro sitio, agrega su dirección a `http: cors_allowed_origins`
+> en `configuration.yaml` de Home Assistant.
+
+### Fuera de casa
+Por defecto solo funciona en tu Wi‑Fi. Para usarla desde la calle: Home Assistant Cloud (Nabu Casa),
+Tailscale o un túnel de Cloudflare. Usa siempre HTTPS si la expones a internet.
+
+## Estructura
+
+```
+src/
+  backend/homeAssistant.ts  conexión WebSocket con Home Assistant
+  backend/demo.ts           dispositivos simulados (modo demo)
+  model.ts                  agrupa entidades en habitaciones y aparatos
+  labels.ts                 traducciones (modos del aire, velocidades…)
+  components/               ClimateCard (aire), SwitchTile (enchufes), SettingsSheet
+scripts/make-icons.mjs      genera los iconos (npm run icons)
+```
+
+El token se guarda solo en el navegador del dispositivo (localStorage), nunca en el código.
