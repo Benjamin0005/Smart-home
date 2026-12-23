@@ -13,14 +13,16 @@ import { ClimateCard } from "./components/ClimateCard";
 import { DeviceSheet } from "./components/DeviceSheet";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { SwitchTile } from "./components/SwitchTile";
-import { GearIcon, HomeIcon, ShieldIcon, SparkIcon } from "./components/icons";
+import { GearIcon, HomeIcon, MoreIcon, ShieldIcon, SparkIcon } from "./components/icons";
+import { MoreView } from "./components/more/MoreView";
+import { useNotifications } from "./ha/useNotifications";
 import { CookieBanner, ConsentSheet } from "./components/CookieBanner";
 import { PolicySheet, PrivacyView } from "./components/PrivacyView";
 import { usePrivacy } from "./privacy/usePrivacy";
 
 type Status = "connecting" | "ready" | "error";
-type Tab = "home" | "automations" | "privacy";
-const TABS: Tab[] = ["home", "automations", "privacy"];
+type Tab = "home" | "automations" | "privacy" | "more";
+const TABS: Tab[] = ["home", "automations", "privacy", "more"];
 
 const EMPTY_RULE: RuleMeta = { kind: "rule", name: "", triggers: [], actions: [] };
 
@@ -148,6 +150,7 @@ export default function App() {
   const hvacModes = useCallback((id: string) => (entities?.[id]?.attributes.hvac_modes as string[] | undefined) ?? [], [entities]);
 
   const auto = useAutomations(backend, entities, nameOf, privacy.track);
+  const notifications = useNotifications(backend);
 
   useEffect(() => {
     if (roomFilter !== "all" && rooms.length > 0 && !rooms.some((r) => r.id === roomFilter)) setRoomFilter("all");
@@ -269,6 +272,18 @@ export default function App() {
             onCreate={(rule) => setEditor({ rule: rule ?? EMPTY_RULE })}
           />
         )}
+        {status === "ready" && entities && backend && tab === "more" && (
+          <MoreView
+            backend={backend}
+            entities={entities}
+            devices={devices}
+            names={nameOf}
+            haUrl={backend.baseUrl ?? haUrl}
+            notify={showToast}
+            notifications={notifications}
+          />
+        )}
+
         {tab === "privacy" && (
           <PrivacyView
             privacy={privacy}
@@ -303,6 +318,13 @@ export default function App() {
         <button type="button" className={`tabbar__item ${tab === "privacy" ? "tabbar__item--on" : ""}`} aria-current={tab === "privacy" ? "page" : undefined} onClick={() => switchTab("privacy")}>
           <ShieldIcon width={22} height={22} />
           Privacidad
+        </button>
+        <button type="button" className={`tabbar__item ${tab === "more" ? "tabbar__item--on" : ""}`} aria-current={tab === "more" ? "page" : undefined} onClick={() => switchTab("more")}>
+          <span className="tabbar__icon">
+            <MoreIcon width={22} height={22} />
+            {notifications.list.length > 0 && <span className="tabbar__badge" aria-label={`${notifications.list.length} notificaciones`}>{notifications.list.length}</span>}
+          </span>
+          Más
         </button>
       </nav>
 

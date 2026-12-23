@@ -58,5 +58,11 @@ export interface Backend {
   /** Crea o reemplaza una automatización. Home Assistant la recarga sola. */
   saveAutomation(id: string, config: AutomationConfig): Promise<void>;
   deleteAutomation(id: string): Promise<void>;
+  /** Mensaje WebSocket genérico de Home Assistant (historial, actividad, listas, energía, medios…). */
+  sendMessage<T>(message: Record<string, unknown>): Promise<T>;
+  /** Suscripción WebSocket genérica. Devuelve la función para cancelarla. */
+  subscribeMessage<T>(callback: (message: T) => void, message: Record<string, unknown>): Promise<() => void>;
+  /** Dirección base de Home Assistant, para imágenes y enlaces (null en modo demo). */
+  baseUrl: string | null;
   close(): void;
 }

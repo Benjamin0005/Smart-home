@@ -82,6 +82,9 @@ export async function connectHomeAssistant(url: string, token: string): Promise<
     deleteAutomation: async (id) => {
       await rest("DELETE", automationPath(id));
     },
+    sendMessage: (message) => conn.sendMessagePromise(message as never),
+    subscribeMessage: (callback, message) => conn.subscribeMessage(callback, message as never),
+    baseUrl: base,
     close: () => conn.close(),
   };
 }

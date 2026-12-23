@@ -49,6 +49,9 @@ function initialEntities(): HassEntities {
     entity("switch.ac_living_xfan", "off", { friendly_name: "AC living XFan" }),
     entity("switch.ac_living_health_mode", "off", { friendly_name: "AC living Health mode" }),
     entity("weather.forecast_casa", "sunny", { friendly_name: "Clima exterior", temperature: 24 }),
+    entity("person.benjamin", "home", { friendly_name: "benjamin", user_id: "demo-user" }),
+    entity("zone.home", "1", { friendly_name: "Casa", latitude: -29.9045, longitude: -71.2489, radius: 100, icon: "mdi:home" }),
+    entity("todo.shopping_list", "2", { friendly_name: "Lista de compras" }),
   ];
   return Object.fromEntries(list.map((e) => [e.entity_id, e]));
 }
@@ -110,6 +113,31 @@ const slug = (text: string) =>
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_|_$/g, "") || "automatizacion";
 
+interface LogEntry {
+  when: number;
+  entity_id: string;
+  state: string;
+  name: string;
+  context_entity_id?: string;
+  context_name?: string;
+  context_user_id?: string;
+}
+
+interface TodoItem {
+  uid: string;
+  summary: string;
+  status: "needs_action" | "completed";
+}
+
+interface Notification {
+  notification_id: string;
+  title: string;
+  message: string;
+  created_at: string;
+}
+
+const HOUR = 3600;
+
 interface HaAction {
   action?: string;
   target?: { entity_id?: string | string[] };
@@ -124,11 +152,44 @@ export function createDemoBackend(): Backend {
   const timers = new Map<string, number>();
 
   const notify = () => listeners.forEach((cb) => cb(entities));
+
+  /* ---------- Actividad, listas y notificaciones simuladas ---------- */
+  const nowSec = () => Date.now() / 1000;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const t0 = today.getTime() / 1000;
+  const log: LogEntry[] = [
+    { when: t0 - 24 * HOUR + 20.6 * HOUR, entity_id: "switch.estacionamiento", state: "on", name: "Estacionamiento", context_entity_id: "automation.encendido", context_name: "Encendido" },
+    { when: t0 - 24 * HOUR + 20.6 * HOUR, entity_id: "switch.patio", state: "on", name: "Patio", context_entity_id: "automation.encendido", context_name: "Encendido" },
+    { when: t0 + 10 * 60, entity_id: "switch.estacionamiento", state: "off", name: "Estacionamiento", context_entity_id: "automation.apagado", context_name: "Apagado" },
+    { when: t0 + 10 * 60, entity_id: "switch.patio", state: "off", name: "Patio", context_entity_id: "automation.apagado", context_name: "Apagado" },
+    { when: t0 + 7.5 * HOUR, entity_id: "switch.pieza_benja", state: "on", name: "pieza benja", context_user_id: "demo-user" },
+  ];
+  let cause: Pick<LogEntry, "context_entity_id" | "context_name" | "context_user_id"> = { context_user_id: "demo-user" };
+  let todoItems: TodoItem[] = [
+    { uid: "1", summary: "Pan", status: "needs_action" },
+    { uid: "2", summary: "Leche", status: "needs_action" },
+    { uid: "3", summary: "Pilas para el control", status: "completed" },
+  ];
+  const todoListeners = new Set<(m: { items: TodoItem[] }) => void>();
+  const notifications = new Map<string, Notification>([
+    ["demo_1", { notification_id: "demo_1", title: "Nuevo dispositivo encontrado", message: "Se encontró un dispositivo Gree en la red. Ve a Ajustes para configurarlo.", created_at: new Date(Date.now() - 3 * 3600_000).toISOString() }],
+  ]);
+  const notificationListeners = new Set<(m: { type: string; notifications: Record<string, Notification> }) => void>();
+  const pushTodos = () => {
+    entities = { ...entities, "todo.shopping_list": { ...entities["todo.shopping_list"], state: String(todoItems.filter((i) => i.status === "needs_action").length) } };
+    todoListeners.forEach((cb) => cb({ items: todoItems }));
+  };
+  const pushNotifications = () =>
+    notificationListeners.forEach((cb) => cb({ type: "current", notifications: Object.fromEntries(notifications) }));
   const name = (id: string) => String(entities[id]?.attributes.friendly_name ?? id);
 
   const update = (id: string, state: string | undefined, attrs: Record<string, unknown> = {}) => {
     const prev = entities[id];
     if (!prev) throw new Error(`Entidad desconocida: ${id}`);
+    if (state !== undefined && state !== prev.state && !id.startsWith("automation.")) {
+      log.push({ when: nowSec(), entity_id: id, state, name: String(prev.attributes.friendly_name ?? id), ...cause });
+    }
     entities = {
       ...entities,
       [id]: {
@@ -145,6 +206,24 @@ export function createDemoBackend(): Backend {
       ?.entity_id;
 
   const applyService = (domain: string, service: string, data: Record<string, unknown>) => {
+    if (domain === "persistent_notification") {
+      if (service === "dismiss_all") notifications.clear();
+      else notifications.delete(String(data.notification_id));
+      pushNotifications();
+      return;
+    }
+    if (domain === "todo") {
+      if (service === "add_item") todoItems = [...todoItems, { uid: String(Date.now()), summary: String(data.item), status: "needs_action" }];
+      if (service === "update_item")
+        todoItems = todoItems.map((i) => (i.uid === data.item ? { ...i, status: (data.status as TodoItem["status"]) ?? i.status, summary: (data.rename as string) ?? i.summary } : i));
+      if (service === "remove_item") {
+        const remove = new Set(Array.isArray(data.item) ? (data.item as string[]) : [String(data.item)]);
+        todoItems = todoItems.filter((i) => !remove.has(i.uid));
+      }
+      if (service === "remove_completed_items") todoItems = todoItems.filter((i) => i.status !== "completed");
+      pushTodos();
+      return;
+    }
     const raw = data.entity_id;
     const ids = Array.isArray(raw) ? (raw as string[]) : [raw as string];
     for (const id of ids) {
@@ -201,6 +280,8 @@ export function createDemoBackend(): Backend {
     const config = automations.get(configId);
     const selfId = automationEntityId(configId);
     if (!config) return;
+    const previousCause = cause;
+    cause = { context_entity_id: selfId, context_name: config.alias };
     for (const step of (config.actions ?? []) as HaAction[]) {
       if (!step.action) continue;
       const [domain, service] = step.action.split(".");
@@ -209,6 +290,7 @@ export function createDemoBackend(): Backend {
       if (!entityId) continue;
       applyService(domain, service, { ...step.data, entity_id: entityId });
     }
+    cause = previousCause;
     if (selfId) update(selfId, undefined, { last_triggered: new Date().toISOString() });
   };
 
@@ -259,6 +341,7 @@ export function createDemoBackend(): Backend {
     callService: async (domain, service, data) => {
       // Simula la latencia de la red
       await new Promise((r) => setTimeout(r, 150));
+      cause = { context_user_id: "demo-user" };
       applyService(domain, service, data);
       notify();
     },
@@ -279,6 +362,65 @@ export function createDemoBackend(): Backend {
         entities = rest;
       }
       notify();
+    },
+    baseUrl: null,
+    sendMessage: async <T,>(message: Record<string, unknown>): Promise<T> => {
+      await new Promise((r) => setTimeout(r, 120));
+      const start = Date.parse(String(message.start_time ?? 0)) / 1000;
+      const end = message.end_time ? Date.parse(String(message.end_time)) / 1000 : nowSec();
+      const wanted = new Set((message.entity_ids as string[] | undefined) ?? []);
+      switch (message.type) {
+        case "logbook/get_events":
+          return log
+            .filter((l) => l.when >= start && l.when <= end && (wanted.size === 0 || wanted.has(l.entity_id)))
+            .sort((a, b) => b.when - a.when) as T;
+        case "history/history_during_period": {
+          const out: Record<string, unknown[]> = {};
+          for (const id of wanted) {
+            const current = entities[id];
+            if (!current) continue;
+            if (id.startsWith("climate.")) {
+              // Temperatura interior simulada: más calor a media tarde.
+              const points = [];
+              for (let t = start; t <= end; t += 1800) {
+                const hour = new Date(t * 1000).getHours() + new Date(t * 1000).getMinutes() / 60;
+                const temp = Math.round((21 + 4 * Math.sin(((hour - 9) / 24) * 2 * Math.PI)) * 10) / 10;
+                points.push({ s: hour > 14 && hour < 18 ? "cool" : "off", a: { current_temperature: temp, temperature: 23 }, lu: t });
+              }
+              out[id] = points;
+              continue;
+            }
+            const changes = log.filter((l) => l.entity_id === id && l.when >= start && l.when <= end).sort((a, b) => a.when - b.when);
+            const before = log.filter((l) => l.entity_id === id && l.when < start).sort((a, b) => b.when - a.when)[0];
+            const initial = before?.state ?? (changes[0] ? (changes[0].state === "on" ? "off" : "on") : current.state);
+            out[id] = [{ s: initial, lu: start }, ...changes.map((c) => ({ s: c.state, lu: c.when }))];
+          }
+          return out as T;
+        }
+        case "todo/item/list":
+          return { items: todoItems } as T;
+        case "recorder/statistic_during_period":
+          return { change: null } as T;
+        case "energy/get_prefs":
+          throw { code: "not_found", message: "Energía no está configurada" };
+        default:
+          throw { code: "demo", message: "No disponible en modo demo" };
+      }
+    },
+    subscribeMessage: async <T,>(callback: (m: T) => void, message: Record<string, unknown>) => {
+      if (message.type === "persistent_notification/subscribe") {
+        const cb = callback as unknown as (m: { type: string; notifications: Record<string, Notification> }) => void;
+        notificationListeners.add(cb);
+        cb({ type: "current", notifications: Object.fromEntries(notifications) });
+        return () => notificationListeners.delete(cb);
+      }
+      if (message.type === "todo/item/subscribe") {
+        const cb = callback as unknown as (m: { items: TodoItem[] }) => void;
+        todoListeners.add(cb);
+        cb({ items: todoItems });
+        return () => todoListeners.delete(cb);
+      }
+      throw { code: "demo", message: "No disponible en modo demo" };
     },
     close: () => {
       listeners.clear();

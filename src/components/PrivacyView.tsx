@@ -24,6 +24,7 @@ const EVENT_TEXT: Record<string, string> = {
   tab_home: "Abrir Inicio",
   tab_automations: "Abrir Automatizaciones",
   tab_privacy: "Abrir Privacidad",
+  tab_more: "Abrir Más",
 };
 
 interface Props {
@@ -248,7 +249,8 @@ export function PolicySheet({ onClose }: { onClose: () => void }) {
         <p>
           Casa no comparte datos con terceros ni usa servicios de publicidad o analítica externos. Algunos dispositivos
           funcionan a través de la nube de su fabricante (por ejemplo, los enchufes Tuya / Smart Life); eso lo regula la
-          política de cada fabricante.
+          política de cada fabricante. El <b>Mapa</b> de la pestaña Más solo se descarga de OpenStreetMap cuando
+          tocas «Mostrar mapa»; en ese momento OpenStreetMap recibe tu dirección IP y la zona visible.
         </p>
 
         <h3>Cuánto tiempo se guardan</h3>
