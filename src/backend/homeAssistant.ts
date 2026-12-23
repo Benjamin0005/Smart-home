@@ -7,10 +7,12 @@ import {
   subscribeEntities,
   type Connection,
 } from "home-assistant-js-websocket";
-import type { AreaEntry, Backend, DeviceEntry, EntityEntry } from "./types";
+import type { AreaEntry, AutomationConfig, Backend, DeviceEntry, EntityEntry } from "./types";
 
 export async function connectHomeAssistant(url: string, token: string): Promise<Backend> {
-  const auth = createLongLivedTokenAuth(url.trim().replace(/\/+$/, ""), token.trim());
+  const base = url.trim().replace(/\/+$/, "");
+  const bearer = token.trim();
+  const auth = createLongLivedTokenAuth(base, bearer);
 
   let conn: Connection;
   try {
@@ -26,6 +28,21 @@ export async function connectHomeAssistant(url: string, token: string): Promise<
     }
     throw new Error(`Error al conectar con Home Assistant (código ${String(err)}).`);
   }
+
+  /** La API de configuración de automatizaciones solo existe por REST (no por WebSocket). */
+  const rest = async (method: string, path: string, body?: unknown): Promise<Response> => {
+    const res = await fetch(`${base}/api/${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!res.ok && res.status !== 404) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(`Home Assistant respondió ${res.status}${detail ? `: ${detail.slice(0, 160)}` : ""}`);
+    }
+    return res;
+  };
+  const automationPath = (id: string) => `config/automation/config/${encodeURIComponent(id)}`;
 
   return {
     kind: "ha",
@@ -50,6 +67,20 @@ export async function connectHomeAssistant(url: string, token: string): Promise<
     },
     callService: async (domain, service, data) => {
       await callService(conn, domain, service, data);
+    },
+    getTimeZone: async () => {
+      const config = await conn.sendMessagePromise<{ time_zone: string }>({ type: "get_config" });
+      return config.time_zone;
+    },
+    getAutomation: async (id) => {
+      const res = await rest("GET", automationPath(id));
+      return res.status === 404 ? null : ((await res.json()) as AutomationConfig);
+    },
+    saveAutomation: async (id, config) => {
+      await rest("POST", automationPath(id), config);
+    },
+    deleteAutomation: async (id) => {
+      await rest("DELETE", automationPath(id));
     },
     close: () => conn.close(),
   };

@@ -61,7 +61,7 @@ export function ClimateCard({ item, call }: Props) {
       : "Apagado";
 
   return (
-    <section className={`climate ${on ? "climate--on" : ""} climate--${entity.state}`}>
+    <section className={`climate glass ${on ? "climate--on" : ""} climate--${entity.state}`}>
       <header className="climate__header">
         <div>
           <h3 className="climate__name">{item.name}</h3>
