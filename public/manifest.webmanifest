@@ -1,7 +1,7 @@
 {
   "name": "Casa",
   "short_name": "Casa",
-  "start_url": "./",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0f1420",
