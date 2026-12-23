@@ -49,7 +49,7 @@ function initialEntities(): HassEntities {
     entity("switch.ac_living_xfan", "off", { friendly_name: "AC living XFan" }),
     entity("switch.ac_living_health_mode", "off", { friendly_name: "AC living Health mode" }),
     entity("weather.forecast_casa", "sunny", { friendly_name: "Clima exterior", temperature: 24 }),
-    entity("person.benjamin", "home", { friendly_name: "benjamin", user_id: "demo-user" }),
+    entity("person.benjamin", "home", { friendly_name: "benjamin", user_id: "demo-user", id: "benjamin" }),
     entity("zone.home", "1", { friendly_name: "Casa", latitude: -29.9045, longitude: -71.2489, radius: 100, icon: "mdi:home" }),
     entity("todo.shopping_list", "2", { friendly_name: "Lista de compras" }),
   ];
@@ -152,6 +152,28 @@ export function createDemoBackend(): Backend {
   const timers = new Map<string, number>();
 
   const notify = () => listeners.forEach((cb) => cb(entities));
+
+  /* ---------- Registro, integraciones, personas y sistema (editables en la demo) ---------- */
+  const registry: Registry = JSON.parse(JSON.stringify(REGISTRY));
+  registry.devices.find((d) => d.id === "dev_ac")!.manufacturer = "Gree";
+  ["dev_estac", "dev_patio", "dev_pieza"].forEach((id) => (registry.devices.find((d) => d.id === id)!.manufacturer = "Tuya"));
+  const entries = [
+    { entry_id: "e_tuya", domain: "tuya", title: "Smart Life", state: "loaded", disabled_by: null, reason: null },
+    { entry_id: "e_gree", domain: "gree", title: "Gree Climate", state: "loaded", disabled_by: null, reason: null },
+    { entry_id: "e_met", domain: "met", title: "Casa", state: "loaded", disabled_by: null, reason: null },
+    { entry_id: "e_list", domain: "shopping_list", title: "Lista de compras", state: "loaded", disabled_by: null, reason: null },
+  ];
+  let flows = [{ flow_id: "demo_flow", handler: "cast", context: { source: "zeroconf", title_placeholders: { name: "Parlante living" } } }];
+  let people = [{ id: "benjamin", name: "benjamin", user_id: "demo-user", device_trackers: [] as string[] }];
+  const core = { location_name: "Pelaoql's home", latitude: -29.9045, longitude: -71.2489, time_zone: TIME_ZONE, version: "2026.12.3 (demo)", country: "CL", language: "es", unit_system: { temperature: "°C" } };
+  const slugId = (text: string) => slug(text) || "area";
+  const syncPeople = () => {
+    const rest = Object.fromEntries(Object.entries(entities).filter(([id]) => !id.startsWith("person.")));
+    entities = {
+      ...rest,
+      ...Object.fromEntries(people.map((p) => [`person.${p.id}`, entity(`person.${p.id}`, "home", { friendly_name: p.name, user_id: p.user_id, device_trackers: p.device_trackers, id: p.id })])),
+    };
+  };
 
   /* ---------- Actividad, listas y notificaciones simuladas ---------- */
   const nowSec = () => Date.now() / 1000;
@@ -337,7 +359,7 @@ export function createDemoBackend(): Backend {
       return () => listeners.delete(cb);
     },
     onConnectionChange: () => () => {},
-    fetchRegistry: async () => REGISTRY,
+    fetchRegistry: async () => JSON.parse(JSON.stringify(registry)) as Registry,
     callService: async (domain, service, data) => {
       // Simula la latencia de la red
       await new Promise((r) => setTimeout(r, 150));
@@ -346,6 +368,20 @@ export function createDemoBackend(): Backend {
       notify();
     },
     getTimeZone: async () => TIME_ZONE,
+    rest: async <T,>(method: string, path: string): Promise<T> => {
+      await new Promise((r) => setTimeout(r, 200));
+      const reload = path.match(/^config\/config_entries\/entry\/([^/]+)\/reload$/);
+      if (reload) return { require_restart: false } as T;
+      const flow = path.match(/^config\/config_entries\/flow\/([^/]+)$/);
+      if (flow) {
+        const found = flows.find((f) => f.flow_id === flow[1]);
+        flows = flows.filter((f) => f.flow_id !== flow[1]);
+        if (method === "DELETE") return null as T;
+        if (found) entries.push({ entry_id: `e_${Date.now()}`, domain: found.handler, title: found.context.title_placeholders.name, state: "loaded", disabled_by: null, reason: null });
+        return { type: "create_entry", title: found?.context.title_placeholders.name ?? "Integración" } as T;
+      }
+      throw new Error("No disponible en modo demo");
+    },
     getAutomation: async (id) => automations.get(id) ?? null,
     saveAutomation: async (id, config) => {
       await new Promise((r) => setTimeout(r, 150));
@@ -399,6 +435,68 @@ export function createDemoBackend(): Backend {
         }
         case "todo/item/list":
           return { items: todoItems } as T;
+        case "config/area_registry/create": {
+          const area = { area_id: slugId(String(message.name)), name: String(message.name) };
+          registry.areas.push(area);
+          return area as T;
+        }
+        case "config/area_registry/update": {
+          const area = registry.areas.find((a) => a.area_id === message.area_id);
+          if (area) area.name = String(message.name);
+          return area as T;
+        }
+        case "config/area_registry/delete":
+          registry.areas = registry.areas.filter((a) => a.area_id !== message.area_id);
+          registry.devices.forEach((d) => d.area_id === message.area_id && (d.area_id = null));
+          registry.entities.forEach((e) => e.area_id === message.area_id && (e.area_id = null));
+          return null as T;
+        case "config/device_registry/update": {
+          const device = registry.devices.find((d) => d.id === message.device_id)!;
+          if ("area_id" in message) device.area_id = (message.area_id as string | null) ?? null;
+          if ("name_by_user" in message) device.name_by_user = (message.name_by_user as string | null) ?? null;
+          notify();
+          return device as T;
+        }
+        case "config/entity_registry/update": {
+          const entry = registry.entities.find((e) => e.entity_id === message.entity_id)!;
+          if ("area_id" in message) entry.area_id = (message.area_id as string | null) ?? null;
+          if ("hidden_by" in message) entry.hidden_by = (message.hidden_by as string | null) ?? null;
+          if ("name" in message) {
+            entry.name = (message.name as string | null) ?? null;
+            const e = entities[entry.entity_id];
+            if (e && entry.name) update(entry.entity_id, undefined, { friendly_name: entry.name });
+          }
+          notify();
+          return { entity_entry: entry } as T;
+        }
+        case "config_entries/get":
+          return entries as T;
+        case "config_entries/flow/progress":
+          return flows as T;
+        case "person/list":
+          return { storage: people, config: [] } as T;
+        case "person/create": {
+          const person = { id: slugId(String(message.name)), name: String(message.name), user_id: "", device_trackers: (message.device_trackers as string[]) ?? [] };
+          people = [...people, person];
+          syncPeople();
+          notify();
+          return person as T;
+        }
+        case "person/update":
+          people = people.map((pp) => (pp.id === message.person_id ? { ...pp, name: String(message.name ?? pp.name), device_trackers: (message.device_trackers as string[]) ?? pp.device_trackers } : pp));
+          syncPeople();
+          notify();
+          return null as T;
+        case "person/delete":
+          people = people.filter((pp) => pp.id !== message.person_id);
+          syncPeople();
+          notify();
+          return null as T;
+        case "get_config":
+          return { ...core } as T;
+        case "config/core/update":
+          Object.assign(core, Object.fromEntries(Object.entries(message).filter(([k]) => k !== "type" && k !== "id")));
+          return null as T;
         case "recorder/statistic_during_period":
           return { change: null } as T;
         case "energy/get_prefs":

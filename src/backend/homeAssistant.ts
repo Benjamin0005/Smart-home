@@ -82,6 +82,12 @@ export async function connectHomeAssistant(url: string, token: string): Promise<
     deleteAutomation: async (id) => {
       await rest("DELETE", automationPath(id));
     },
+    rest: async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
+      const res = await rest(method, path, body);
+      if (res.status === 404) throw new Error("No encontrado en Home Assistant");
+      const text = await res.text();
+      return (text ? JSON.parse(text) : null) as T;
+    },
     sendMessage: (message) => conn.sendMessagePromise(message as never),
     subscribeMessage: (callback, message) => conn.subscribeMessage(callback, message as never),
     baseUrl: base,

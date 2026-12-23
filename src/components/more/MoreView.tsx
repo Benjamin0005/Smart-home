@@ -66,8 +66,8 @@ export function MoreView(props: Props) {
 
       {haUrl && (
         <div className="list glass">
-          <Row icon={<GearIcon width={18} height={18} />} tone="gray" title="Configuración de Home Assistant"
-            detail="Integraciones, áreas, usuarios y más"
+          <Row icon={<GearIcon width={18} height={18} />} tone="gray" title="Abrir Home Assistant"
+            detail="Opciones avanzadas (lo básico está en Ajustes)"
             trailing={<ExternalIcon className="row__chevron" width={18} height={18} />}
             onClick={() => window.open(`${haUrl}/config/dashboard`, "_blank", "noopener")} />
         </div>

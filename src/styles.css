@@ -1336,6 +1336,19 @@ button.row:active {
   outline: none;
 }
 
+.field select {
+  min-height: 34px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 17px;
+  padding: 0;
+}
+
+.field select:focus {
+  outline: none;
+}
+
 .hint {
   margin: 0 4px;
   font-size: 13px;

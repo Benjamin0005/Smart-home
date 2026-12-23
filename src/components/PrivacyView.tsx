@@ -25,9 +25,12 @@ const EVENT_TEXT: Record<string, string> = {
   tab_automations: "Abrir Automatizaciones",
   tab_privacy: "Abrir Privacidad",
   tab_more: "Abrir Más",
+  tab_settings: "Abrir Ajustes",
 };
 
 interface Props {
+  /** Dentro de Ajustes: sin encabezado propio. */
+  embedded?: boolean;
   privacy: PrivacyApi;
   canPurgeHistory: boolean;
   onPurgeHistory: (keepDays: number) => Promise<void>;
@@ -35,7 +38,7 @@ interface Props {
   notify: (message: string, kind?: "ok" | "error") => void;
 }
 
-export function PrivacyView({ privacy, canPurgeHistory, onPurgeHistory, onShowPolicy, notify }: Props) {
+export function PrivacyView({ embedded, privacy, canPurgeHistory, onPurgeHistory, onShowPolicy, notify }: Props) {
   const current: Choices = privacy.consent?.choices ?? { preferences: false, analytics: false };
   const [draft, setDraft] = useState<Choices>(current);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -97,12 +100,14 @@ export function PrivacyView({ privacy, canPurgeHistory, onPurgeHistory, onShowPo
 
   return (
     <>
-      <header className="topbar">
-        <div>
-          <h1>Privacidad</h1>
-          <p className="subtitle">Qué se guarda, dónde y cómo borrarlo</p>
-        </div>
-      </header>
+      {!embedded && (
+        <header className="topbar">
+          <div>
+            <h1>Privacidad</h1>
+            <p className="subtitle">Qué se guarda, dónde y cómo borrarlo</p>
+          </div>
+        </header>
+      )}
 
       {/* ---------- Consentimiento ---------- */}
       <h2 className="room__title">Cookies y consentimiento</h2>

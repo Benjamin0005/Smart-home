@@ -10,6 +10,8 @@ export interface DeviceEntry {
   area_id: string | null;
   name: string | null;
   name_by_user: string | null;
+  manufacturer?: string | null;
+  model?: string | null;
 }
 
 export interface EntityEntry {
@@ -20,6 +22,9 @@ export interface EntityEntry {
   disabled_by: string | null;
   entity_category: string | null;
   translation_key?: string | null;
+  name?: string | null;
+  original_name?: string | null;
+  platform?: string;
 }
 
 export interface Registry {
@@ -62,6 +67,8 @@ export interface Backend {
   sendMessage<T>(message: Record<string, unknown>): Promise<T>;
   /** Suscripción WebSocket genérica. Devuelve la función para cancelarla. */
   subscribeMessage<T>(callback: (message: T) => void, message: Record<string, unknown>): Promise<() => void>;
+  /** Llamada REST genérica a /api/… (recargar integraciones, flujos de configuración…). */
+  rest<T>(method: string, path: string, body?: unknown): Promise<T>;
   /** Dirección base de Home Assistant, para imágenes y enlaces (null en modo demo). */
   baseUrl: string | null;
   close(): void;

@@ -13,16 +13,17 @@ import { ClimateCard } from "./components/ClimateCard";
 import { DeviceSheet } from "./components/DeviceSheet";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { SwitchTile } from "./components/SwitchTile";
-import { GearIcon, HomeIcon, MoreIcon, ShieldIcon, SparkIcon } from "./components/icons";
+import { GearIcon, HomeIcon, MoreIcon, SparkIcon } from "./components/icons";
+import { SettingsView } from "./components/settings/SettingsView";
 import { MoreView } from "./components/more/MoreView";
 import { useNotifications } from "./ha/useNotifications";
 import { CookieBanner, ConsentSheet } from "./components/CookieBanner";
-import { PolicySheet, PrivacyView } from "./components/PrivacyView";
+import { PolicySheet } from "./components/PrivacyView";
 import { usePrivacy } from "./privacy/usePrivacy";
 
 type Status = "connecting" | "ready" | "error";
-type Tab = "home" | "automations" | "privacy" | "more";
-const TABS: Tab[] = ["home", "automations", "privacy", "more"];
+type Tab = "home" | "automations" | "more" | "settings";
+const TABS: Tab[] = ["home", "automations", "more", "settings"];
 
 const EMPTY_RULE: RuleMeta = { kind: "rule", name: "", triggers: [], actions: [] };
 
@@ -36,7 +37,10 @@ export default function App() {
   const [entities, setEntities] = useState<HassEntities | null>(null);
   const [registry, setRegistry] = useState<Registry>(EMPTY_REGISTRY);
   // Con consentimiento de Preferencias se abre donde lo dejaste.
-  const [tab, setTab] = useState<Tab>(() => (TABS.includes(privacy.initialPrefs.tab as Tab) ? (privacy.initialPrefs.tab as Tab) : "home"));
+  const [tab, setTab] = useState<Tab>(() => {
+    const saved = privacy.initialPrefs.tab === "privacy" ? "settings" : privacy.initialPrefs.tab;
+    return TABS.includes(saved as Tab) ? (saved as Tab) : "home";
+  });
   const [roomFilter, setRoomFilter] = useState<string>(() => privacy.initialPrefs.room ?? "all");
   const [showConsent, setShowConsent] = useState(false);
   const [showPolicy, setShowPolicy] = useState(false);
@@ -149,6 +153,10 @@ export default function App() {
   }, [devices, entities]);
   const hvacModes = useCallback((id: string) => (entities?.[id]?.attributes.hvac_modes as string[] | undefined) ?? [], [entities]);
 
+  const reloadRegistry = useCallback(async () => {
+    if (backend) setRegistry(await backend.fetchRegistry());
+  }, [backend]);
+
   const auto = useAutomations(backend, entities, nameOf, privacy.track);
   const notifications = useNotifications(backend);
 
@@ -189,7 +197,7 @@ export default function App() {
               <h1>Casa</h1>
               <p className="subtitle">{statusLine}</p>
             </div>
-            <button type="button" className="icon-btn glass" aria-label="Configuración" onClick={() => setShowSettings(true)}>
+            <button type="button" className="icon-btn glass" aria-label="Ajustes" onClick={() => switchTab("settings")}>
               <GearIcon />
             </button>
           </header>
@@ -202,7 +210,7 @@ export default function App() {
         )}
         {backend?.kind === "ha" && !online && <div className="banner glass banner--warn">Reconectando con Home Assistant…</div>}
 
-        {status === "error" && tab !== "privacy" && (
+        {status === "error" && tab !== "settings" && (
           <div className="empty glass">
             <p>{error}</p>
             <div className="empty__actions">
@@ -216,7 +224,7 @@ export default function App() {
           </div>
         )}
 
-        {status === "connecting" && tab !== "privacy" && <div className="empty glass">Conectando…</div>}
+        {status === "connecting" && tab !== "settings" && <div className="empty glass">Conectando…</div>}
 
         {status === "ready" && entities && tab === "home" && (
           <>
@@ -284,15 +292,22 @@ export default function App() {
           />
         )}
 
-        {tab === "privacy" && (
-          <PrivacyView
+        {tab === "settings" && (
+          <SettingsView
+            backend={status === "ready" ? backend : null}
+            entities={status === "ready" ? entities : null}
+            registry={registry}
+            reloadRegistry={reloadRegistry}
+            config={config}
+            online={online}
+            haUrl={backend?.baseUrl ?? haUrl}
+            notify={showToast}
+            onOpenConnection={() => setShowSettings(true)}
             privacy={privacy}
-            canPurgeHistory={backend?.kind === "ha"}
             onPurgeHistory={async (keepDays) => {
               await backend?.callService("recorder", "purge", { keep_days: keepDays, repack: true });
             }}
             onShowPolicy={() => setShowPolicy(true)}
-            notify={showToast}
           />
         )}
       </div>
@@ -315,16 +330,16 @@ export default function App() {
           <SparkIcon width={22} height={22} />
           Automatizaciones
         </button>
-        <button type="button" className={`tabbar__item ${tab === "privacy" ? "tabbar__item--on" : ""}`} aria-current={tab === "privacy" ? "page" : undefined} onClick={() => switchTab("privacy")}>
-          <ShieldIcon width={22} height={22} />
-          Privacidad
-        </button>
         <button type="button" className={`tabbar__item ${tab === "more" ? "tabbar__item--on" : ""}`} aria-current={tab === "more" ? "page" : undefined} onClick={() => switchTab("more")}>
           <span className="tabbar__icon">
             <MoreIcon width={22} height={22} />
             {notifications.list.length > 0 && <span className="tabbar__badge" aria-label={`${notifications.list.length} notificaciones`}>{notifications.list.length}</span>}
           </span>
           Más
+        </button>
+        <button type="button" className={`tabbar__item ${tab === "settings" ? "tabbar__item--on" : ""}`} aria-current={tab === "settings" ? "page" : undefined} onClick={() => switchTab("settings")}>
+          <GearIcon width={22} height={22} />
+          Ajustes
         </button>
       </nav>
 
