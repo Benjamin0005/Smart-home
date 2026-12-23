@@ -13,14 +13,19 @@ import { ClimateCard } from "./components/ClimateCard";
 import { DeviceSheet } from "./components/DeviceSheet";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { SwitchTile } from "./components/SwitchTile";
-import { GearIcon, HomeIcon, SparkIcon } from "./components/icons";
+import { GearIcon, HomeIcon, ShieldIcon, SparkIcon } from "./components/icons";
+import { CookieBanner, ConsentSheet } from "./components/CookieBanner";
+import { PolicySheet, PrivacyView } from "./components/PrivacyView";
+import { usePrivacy } from "./privacy/usePrivacy";
 
 type Status = "connecting" | "ready" | "error";
-type Tab = "home" | "automations";
+type Tab = "home" | "automations" | "privacy";
+const TABS: Tab[] = ["home", "automations", "privacy"];
 
 const EMPTY_RULE: RuleMeta = { kind: "rule", name: "", triggers: [], actions: [] };
 
 export default function App() {
+  const privacy = usePrivacy();
   const [config, setConfig] = useState<Settings | null>(() => loadSettings());
   const [backend, setBackend] = useState<Backend | null>(null);
   const [status, setStatus] = useState<Status>("connecting");
@@ -28,13 +33,16 @@ export default function App() {
   const [online, setOnline] = useState(true);
   const [entities, setEntities] = useState<HassEntities | null>(null);
   const [registry, setRegistry] = useState<Registry>(EMPTY_REGISTRY);
-  const [tab, setTab] = useState<Tab>("home");
-  const [roomFilter, setRoomFilter] = useState<string>("all");
+  // Con consentimiento de Preferencias se abre donde lo dejaste.
+  const [tab, setTab] = useState<Tab>(() => (TABS.includes(privacy.initialPrefs.tab as Tab) ? (privacy.initialPrefs.tab as Tab) : "home"));
+  const [roomFilter, setRoomFilter] = useState<string>(() => privacy.initialPrefs.room ?? "all");
+  const [showConsent, setShowConsent] = useState(false);
+  const [showPolicy, setShowPolicy] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [deviceSheet, setDeviceSheet] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ rule: RuleMeta; item?: AutomationItem } | null>(null);
   const [external, setExternal] = useState<AutomationItem | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ text: string; kind: "ok" | "error" } | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
   // (Re)conecta cada vez que cambia la configuración.
@@ -80,8 +88,8 @@ export default function App() {
     };
   }, [config]);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
+  const showToast = useCallback((msg: string, kind: "ok" | "error" = "error") => {
+    setToast({ text: msg, kind });
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 3500);
   }, []);
@@ -92,15 +100,29 @@ export default function App() {
   const call = useCallback(
     (domain: string, service: string, data: Record<string, unknown>) => {
       if (!backend) return;
+      if (domain === "climate") privacy.track("climate_change");
       backend.callService(domain, service, data).catch((e: unknown) => showToast(`No se pudo completar la acción: ${errorText(e)}`));
     },
-    [backend, showToast],
+    [backend, showToast, privacy.track],
   );
 
   const toggle = useCallback(
-    (entityId: string, on: boolean) => call("homeassistant", on ? "turn_on" : "turn_off", { entity_id: entityId }),
-    [call],
+    (entityId: string, on: boolean) => {
+      privacy.track("device_toggle");
+      call("homeassistant", on ? "turn_on" : "turn_off", { entity_id: entityId });
+    },
+    [call, privacy.track],
   );
+
+  const switchTab = (t: Tab) => {
+    setTab(t);
+    privacy.track(`tab_${t}`);
+    privacy.rememberPrefs({ tab: t });
+  };
+  const pickRoom = (id: string) => {
+    setRoomFilter(id);
+    privacy.rememberPrefs({ room: id });
+  };
 
   const rooms = useMemo(() => (entities ? buildRooms(entities, registry) : []), [entities, registry]);
   const allItems = useMemo(() => rooms.flatMap((r) => r.items), [rooms]);
@@ -125,7 +147,7 @@ export default function App() {
   }, [devices, entities]);
   const hvacModes = useCallback((id: string) => (entities?.[id]?.attributes.hvac_modes as string[] | undefined) ?? [], [entities]);
 
-  const auto = useAutomations(backend, entities, nameOf);
+  const auto = useAutomations(backend, entities, nameOf, privacy.track);
 
   useEffect(() => {
     if (roomFilter !== "all" && rooms.length > 0 && !rooms.some((r) => r.id === roomFilter)) setRoomFilter("all");
@@ -177,7 +199,7 @@ export default function App() {
         )}
         {backend?.kind === "ha" && !online && <div className="banner glass banner--warn">Reconectando con Home Assistant…</div>}
 
-        {status === "error" && (
+        {status === "error" && tab !== "privacy" && (
           <div className="empty glass">
             <p>{error}</p>
             <div className="empty__actions">
@@ -191,7 +213,7 @@ export default function App() {
           </div>
         )}
 
-        {status === "connecting" && <div className="empty glass">Conectando…</div>}
+        {status === "connecting" && tab !== "privacy" && <div className="empty glass">Conectando…</div>}
 
         {status === "ready" && entities && tab === "home" && (
           <>
@@ -203,7 +225,7 @@ export default function App() {
                     type="button"
                     className={`chip glass ${roomFilter === r.id ? "chip--on" : ""}`}
                     aria-pressed={roomFilter === r.id}
-                    onClick={() => setRoomFilter(r.id)}
+                    onClick={() => pickRoom(r.id)}
                   >
                     {r.name}
                   </button>
@@ -247,16 +269,40 @@ export default function App() {
             onCreate={(rule) => setEditor({ rule: rule ?? EMPTY_RULE })}
           />
         )}
+        {tab === "privacy" && (
+          <PrivacyView
+            privacy={privacy}
+            canPurgeHistory={backend?.kind === "ha"}
+            onPurgeHistory={async (keepDays) => {
+              await backend?.callService("recorder", "purge", { keep_days: keepDays, repack: true });
+            }}
+            onShowPolicy={() => setShowPolicy(true)}
+            notify={showToast}
+          />
+        )}
       </div>
 
+      {privacy.needsDecision && !showConsent && !showPolicy && (
+        <CookieBanner
+          onAcceptAll={() => privacy.decide({ preferences: true, analytics: true }, "accept_all")}
+          onRejectAll={() => privacy.decide({ preferences: false, analytics: false }, "reject_all")}
+          onConfigure={() => setShowConsent(true)}
+          onPolicy={() => setShowPolicy(true)}
+        />
+      )}
+
       <nav className="tabbar glass" aria-label="Secciones">
-        <button type="button" className={`tabbar__item ${tab === "home" ? "tabbar__item--on" : ""}`} aria-current={tab === "home" ? "page" : undefined} onClick={() => setTab("home")}>
+        <button type="button" className={`tabbar__item ${tab === "home" ? "tabbar__item--on" : ""}`} aria-current={tab === "home" ? "page" : undefined} onClick={() => switchTab("home")}>
           <HomeIcon width={22} height={22} />
           Inicio
         </button>
-        <button type="button" className={`tabbar__item ${tab === "automations" ? "tabbar__item--on" : ""}`} aria-current={tab === "automations" ? "page" : undefined} onClick={() => setTab("automations")}>
+        <button type="button" className={`tabbar__item ${tab === "automations" ? "tabbar__item--on" : ""}`} aria-current={tab === "automations" ? "page" : undefined} onClick={() => switchTab("automations")}>
           <SparkIcon width={22} height={22} />
           Automatizaciones
+        </button>
+        <button type="button" className={`tabbar__item ${tab === "privacy" ? "tabbar__item--on" : ""}`} aria-current={tab === "privacy" ? "page" : undefined} onClick={() => switchTab("privacy")}>
+          <ShieldIcon width={22} height={22} />
+          Privacidad
         </button>
       </nav>
 
@@ -292,9 +338,23 @@ export default function App() {
         <SettingsSheet current={config} onSave={saveConfig} onUseDemo={useDemo} onClose={() => setShowSettings(false)} />
       )}
 
+      {showConsent && (
+        <ConsentSheet
+          initial={privacy.consent?.choices ?? { preferences: false, analytics: false }}
+          onSave={(choices) => {
+            privacy.decide(choices, "custom");
+            setShowConsent(false);
+          }}
+          onClose={() => setShowConsent(false)}
+          onPolicy={() => setShowPolicy(true)}
+        />
+      )}
+
+      {showPolicy && <PolicySheet onClose={() => setShowPolicy(false)} />}
+
       {toast && (
-        <div className="toast glass" role="status">
-          {toast}
+        <div className={`toast glass ${toast.kind === "ok" ? "toast--ok" : ""}`} role="status">
+          {toast.text}
         </div>
       )}
     </>

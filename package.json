@@ -7,7 +7,8 @@
     "dev": "vite --host",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host",
-    "icons": "node scripts/make-icons.mjs"
+    "icons": "node scripts/make-icons.mjs",
+    "test:api": "node --disable-warning=ExperimentalWarning --test deploy/homelab/casa-api/server.test.mjs"
   },
   "dependencies": {
     "home-assistant-js-websocket": "^9.4.0",

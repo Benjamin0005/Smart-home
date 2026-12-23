@@ -9,3 +9,19 @@ services:
       - ./config:/config
       - /etc/localtime:/etc/localtime:ro
       - /run/dbus:/run/dbus:ro
+
+  # Servidor de privacidad de la app Casa: consentimientos y análisis anónimo (SQLite en ./casa-api-data).
+  casa-api:
+    container_name: casa-api
+    build: ./casa-api
+    restart: unless-stopped
+    ports:
+      - "8125:8125"
+    environment:
+      # Direcciones desde las que se abre la app (la de Home Assistant que la sirve).
+      ALLOWED_ORIGINS: "http://casa.local:8123,http://192.168.1.35:8123"
+      EVENTS_RETENTION_DAYS: "90"
+      CONSENT_RETENTION_DAYS: "730"
+    volumes:
+      - ./casa-api-data:/data
+    mem_limit: 128m

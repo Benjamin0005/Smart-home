@@ -38,11 +38,15 @@ export function useAutomations(
   backend: Backend | null,
   entities: HassEntities | null,
   names: (entityId: string) => string,
+  /** Evento de uso anónimo (solo se envía si la persona aceptó Análisis). */
+  track: (event: string) => void = () => {},
 ) {
   const [configs, setConfigs] = useState<Record<string, AutomationConfig | null>>({});
   const [timeZone, setTimeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   const namesRef = useRef(names);
   namesRef.current = names;
+  const trackRef = useRef(track);
+  trackRef.current = track;
   const deleting = useRef(new Set<string>());
 
   useEffect(() => {
@@ -102,6 +106,7 @@ export function useAutomations(
       const config = toConfig(meta, timeZone, namesRef.current);
       await backend.saveAutomation(configId, config);
       setConfigs((prev) => ({ ...prev, [configId]: { ...config, id: configId } }));
+      trackRef.current(`${meta.kind}_save`);
       return configId;
     },
     [backend, timeZone],
@@ -123,7 +128,10 @@ export function useAutomations(
   );
 
   const run = useCallback(
-    (item: AutomationItem) => backend?.callService("automation", "trigger", { entity_id: item.entity.entity_id }),
+    (item: AutomationItem) => {
+      trackRef.current("automation_run");
+      return backend?.callService("automation", "trigger", { entity_id: item.entity.entity_id });
+    },
     [backend],
   );
 
